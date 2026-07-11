@@ -157,6 +157,7 @@ CK_KEY_OPENAI = _PFX + "key_openai"
 CK_KEY_GEMINI = _PFX + "key_gemini"
 CK_KEY_OR     = _PFX + "key_openrouter"
 CK_KEY_ANTH   = _PFX + "key_anthropic"
+CK_KEY_DEEPSEEK = _PFX + "key_deepseek"
 CK_OLLAMA_EP  = _PFX + "ollama_endpoint"
 CK_OLLAMA_MDL = _PFX + "ollama_model"
 CK_LANGUAGE   = _PFX + "language"
@@ -164,6 +165,8 @@ CK_SOURCE     = _PFX + "source"
 CK_OWN_PROMPT = _PFX + "own_prompt"
 CK_CHIPS      = _PFX + "chips_config"
 CK_FONT_SIZE  = _PFX + "font_size"
+CK_DEEPSEEK_THINKING       = _PFX + "deepseek_thinking"
+CK_DEEPSEEK_REASONING_EFFORT = _PFX + "deepseek_reasoning_effort"
 
 _DEFAULT_CHIPS: Dict[str, Any] = {
     "builtin":   {"short": True, "concise": True, "detailed": True,
@@ -237,6 +240,7 @@ def _load_settings() -> Dict[str, Any]:
         "gemini":     _cfg_get(CK_KEY_GEMINI, ""),
         "openrouter": _cfg_get(CK_KEY_OR,     ""),
         "anthropic":  _cfg_get(CK_KEY_ANTH,   ""),
+        "deepseek":   _cfg_get(CK_KEY_DEEPSEEK, ""),
     }
     current_key    = key_map.get(provider, "")
     ollama_ep      = _cfg_get(CK_OLLAMA_EP, OLLAMA_EP_DEFAULT)
@@ -255,6 +259,8 @@ def _load_settings() -> Dict[str, Any]:
         "chipsConfig":    _cfg_get(CK_CHIPS, _DEFAULT_CHIPS),
         "accentColor":    _get_theme_accent(_detect_night_mode()),
         "fontSize":       _cfg_get(CK_FONT_SIZE, "13px"),
+        "deepseekThinking":       _cfg_get(CK_DEEPSEEK_THINKING, "enabled"),
+        "deepseekReasoningEffort": _cfg_get(CK_DEEPSEEK_REASONING_EFFORT, "high"),
     }
 
 def _is_configured(provider: str, api_key: str) -> bool:
@@ -275,6 +281,12 @@ def _save_settings_dict(data: Dict[str, Any]) -> None:
     _cfg_set(CK_OWN_PROMPT, data.get("ownPrompt", DEFAULT_OWN_PROMPT))
     _cfg_set(CK_OLLAMA_EP,  ollama_ep)
 
+    # DeepSeek thinking mode settings
+    if "deepseekThinking" in data:
+        _cfg_set(CK_DEEPSEEK_THINKING, data["deepseekThinking"])
+    if "deepseekReasoningEffort" in data:
+        _cfg_set(CK_DEEPSEEK_REASONING_EFFORT, data["deepseekReasoningEffort"])
+
     if provider == "ollama":
         if model:
             _cfg_set(CK_OLLAMA_MDL, model)
@@ -286,6 +298,7 @@ def _save_settings_dict(data: Dict[str, Any]) -> None:
             "gemini":     CK_KEY_GEMINI,
             "openrouter": CK_KEY_OR,
             "anthropic":  CK_KEY_ANTH,
+            "deepseek":   CK_KEY_DEEPSEEK,
         }
         if provider in key_cfg and api_key:
             _cfg_set(key_cfg[provider], api_key)
@@ -395,13 +408,17 @@ def _stream_openai_compat(
     messages: list,
     on_chunk: Callable[[str], None],
     extra_headers: Optional[Dict[str, str]] = None,
+    extra_body: Optional[Dict[str, Any]] = None,
     timeout: int = 60,
 ) -> None:
-    """OpenAI-compatible streaming (also used for OpenRouter)."""
+    """OpenAI-compatible streaming (also used for OpenRouter, DeepSeek)."""
     print(f"AI Assistant: streaming OpenAI-compat url={url.split('/')[2]}, model={model}")
-    payload = json.dumps({
+    payload_dict: Dict[str, Any] = {
         "model": model, "messages": messages, "max_tokens": 2048, "stream": True,
-    }).encode("utf-8")
+    }
+    if extra_body:
+        payload_dict.update(extra_body)
+    payload = json.dumps(payload_dict).encode("utf-8")
     headers: Dict[str, str] = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type":  "application/json",
@@ -619,6 +636,19 @@ def _run_api_in_thread(settings: Dict[str, Any], messages: List[Dict]) -> None:
                 )
             elif provider == "anthropic":
                 _stream_anthropic(api_key, model, messages, on_chunk)
+            elif provider == "deepseek":
+                _stream_openai_compat(
+                    "https://api.deepseek.com/chat/completions",
+                    api_key, model, messages, on_chunk,
+                    extra_body={
+                        "thinking": {
+                            "type": settings.get("deepseekThinking", "enabled"),
+                        },
+                        "reasoning_effort": settings.get(
+                            "deepseekReasoningEffort", "high"
+                        ),
+                    },
+                )
             elif provider == "ollama":
                 _stream_ollama(model, messages, ollama_ep, on_chunk)
             else:

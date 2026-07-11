@@ -324,6 +324,7 @@ body:not(.empty) #disclaimer{display:block}
         <option value="gemini">Google Gemini</option>
         <option value="openrouter">OpenRouter</option>
         <option value="anthropic">Anthropic Claude</option>
+        <option value="deepseek">DeepSeek</option>
         <option value="ollama">Ollama (Local)</option>
       </select>
     </div>
@@ -344,6 +345,22 @@ body:not(.empty) #disclaimer{display:block}
     <div class="s-row" id="s-ollama-row" style="display:none">
       <label class="s-label">Ollama Status</label>
       <div id="ollama-status-line">Checking...</div>
+    </div>
+    <div class="s-row" id="s-deepseek-thinking-row" style="display:none">
+      <label class="s-label">Thinking Mode</label>
+      <select class="s-select" id="s-deepseek-thinking">
+        <option value="enabled" selected>Enabled</option>
+        <option value="disabled">Disabled</option>
+      </select>
+      <div class="s-hint">DeepSeek thinks before answering (chain-of-thought). Disable for faster responses.</div>
+    </div>
+    <div class="s-row" id="s-deepseek-effort-row" style="display:none">
+      <label class="s-label">Reasoning Effort</label>
+      <select class="s-select" id="s-deepseek-effort">
+        <option value="high" selected>High</option>
+        <option value="max">Max</option>
+      </select>
+      <div class="s-hint">Higher effort = deeper reasoning, but slower and more token usage.</div>
     </div>
     <div class="s-section">
       <div class="s-row">
@@ -400,6 +417,7 @@ body:not(.empty) #disclaimer{display:block}
         <b>OpenAI</b> (gpt-4o-mini) — fast &amp; affordable, great all-rounder.<br>
         <b>Google Gemini</b> (flash) — free tier available, very capable.<br>
         <b>Anthropic Claude</b> — strong at nuanced explanations.<br>
+        <b>DeepSeek</b> — affordable, strong reasoning, OpenAI-compatible API.<br>
         <b>OpenRouter</b> — access many models with one key, includes free options.<br>
         <b>Ollama</b> — runs 100% locally on your machine, no key, no cost, no data leaves your device.
       </div>
@@ -532,6 +550,7 @@ var MODELS = {
     'deepseek/deepseek-chat-v3-0324:free','mistralai/mistral-7b-instruct:free'
   ],
   anthropic:  ['claude-haiku-4-5-20251001','claude-sonnet-4-6','claude-opus-4-6'],
+  deepseek:   ['deepseek-chat','deepseek-reasoner','deepseek-v4-flash','deepseek-v4-pro'],
   ollama:     []
 };
 
@@ -607,6 +626,10 @@ function init(cfg) {
 
   onProviderChange(false);
   if (cfg.model) document.getElementById('s-model').value = cfg.model;
+
+  // DeepSeek thinking mode settings (must be after onProviderChange for visibility)
+  safeSet('s-deepseek-thinking', cfg.deepseekThinking || 'enabled');
+  safeSet('s-deepseek-effort',   cfg.deepseekReasoningEffort || 'high');
 
   if (cfg.provider === 'ollama') {
     setOllamaStatus(cfg.ollamaRunning ? 'running' : 'stopped', cfg.ollamaModels || []);
@@ -887,11 +910,14 @@ function addCustomChip() {
 // ── Settings ──────────────────────────────────────────────────────────────────
 function onProviderChange(resetModel) {
   if (resetModel === undefined) resetModel = true;
-  var prov     = document.getElementById('s-provider').value;
-  var isOllama = prov === 'ollama';
-  document.getElementById('s-apikey-row').style.display    = isOllama ? 'none' : '';
-  document.getElementById('s-ollama-ep-row').style.display = isOllama ? '' : 'none';
-  document.getElementById('s-ollama-row').style.display    = isOllama ? '' : 'none';
+  var prov       = document.getElementById('s-provider').value;
+  var isOllama   = prov === 'ollama';
+  var isDeepseek = prov === 'deepseek';
+  document.getElementById('s-apikey-row').style.display            = isOllama ? 'none' : '';
+  document.getElementById('s-ollama-ep-row').style.display         = isOllama ? '' : 'none';
+  document.getElementById('s-ollama-row').style.display            = isOllama ? '' : 'none';
+  document.getElementById('s-deepseek-thinking-row').style.display = isDeepseek ? '' : 'none';
+  document.getElementById('s-deepseek-effort-row').style.display   = isDeepseek ? '' : 'none';
   var inp = document.getElementById('s-model');
   var dl  = document.getElementById('s-model-list');
   dl.innerHTML = '';
@@ -940,7 +966,9 @@ function saveSettings() {
     source:         document.getElementById('s-source').value,
     ownPrompt:      '',
     ollamaEndpoint: document.getElementById('s-ollama-ep').value.trim() || 'http://localhost:11434',
-    fontSize:       document.getElementById('s-fontsize').value || '13px'
+    fontSize:                document.getElementById('s-fontsize').value || '13px',
+    deepseekThinking:        document.getElementById('s-deepseek-thinking').value,
+    deepseekReasoningEffort: document.getElementById('s-deepseek-effort').value,
   };
   setFontSize(data.fontSize);
   console.log('AI Assistant: save_settings provider=' + data.provider + ' model=' + data.model);
@@ -964,7 +992,7 @@ function saveSettings() {
 function updateModelLabel() {
   var p = document.getElementById('s-provider').value;
   var m = document.getElementById('s-model').value || '';
-  var names = {openai:'OpenAI',gemini:'Gemini',openrouter:'OpenRouter',anthropic:'Anthropic',ollama:'Ollama'};
+  var names = {openai:'OpenAI',gemini:'Gemini',openrouter:'OpenRouter',anthropic:'Anthropic',deepseek:'DeepSeek',ollama:'Ollama'};
   var mn = m.split('/').pop();
   document.getElementById('model-label').textContent = (names[p] || p) + (mn ? ' · ' + mn : '');
 }

@@ -1,0 +1,7 @@
+- generic [ref=f7e2]:
+  - generic:
+    - generic [ref=f7e8]:
+      - button [ref=f7e9] [cursor=pointer]
+      - button [ref=f7e15] [cursor=pointer]
+      - button [ref=f7e22] [cursor=pointer]
+    - text: Ctrl + J

@@ -1,0 +1,31 @@
+- generic [ref=f4e4]:
+  - generic [ref=f4e20]:
+    - generic [ref=f4e21]:
+      - generic [ref=f4e24]:
+        - generic [ref=f4e25]: "+86"
+        - textbox "请输入手机号" [active] [ref=f4e26]
+      - generic [ref=f4e30]:
+        - textbox "请输入验证码" [ref=f4e31]
+        - button "发送验证码" [ref=f4e34] [cursor=pointer]
+      - generic [ref=f4e39]:
+        - text: 注册登录即代表已阅读并同意我们的
+        - link "用户协议" [ref=f4e40] [cursor=pointer]:
+          - /url: https://cdn.deepseek.com/policies/zh-CN/deepseek-terms-of-use.html
+        - text: 与
+        - link "隐私政策" [ref=f4e41] [cursor=pointer]:
+          - /url: https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html
+        - text: ，未注册的手机号将自动注册
+      - button "登录" [ref=f4e42] [cursor=pointer]
+      - generic [ref=f4e46]:
+        - button "密码登录" [ref=f4e47] [cursor=pointer]
+        - button "使用 Apple 账号登录" [ref=f4e51] [cursor=pointer]
+    - generic [ref=f4e55]:
+      - iframe [ref=f4e57]:
+        
+      - generic [ref=f4e58]: 微信扫码登录
+  - generic [ref=f4e64]:
+    - link "浙ICP备2023025841号" [ref=f4e65] [cursor=pointer]:
+      - /url: https://beian.miit.gov.cn
+    - generic [ref=f4e66]: ·
+    - link "联系我们" [ref=f4e67] [cursor=pointer]:
+      - /url: https://trtgsjkv6r.feishu.cn/share/base/form/shrcnhcHE4A6lQaQ3v0raCXmBAg

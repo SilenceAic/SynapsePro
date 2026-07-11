@@ -262,6 +262,52 @@ body.dark .msg.ai .bubble.bubble--error{
 .dot:nth-child(3){animation-delay:.36s}
 @keyframes bop{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
 
+/* ── Reasoning block (DeepSeek thinking mode, streaming) ── */
+.reasoning-block{
+  margin:0 0 2px;padding-left:24px;position:relative;
+  max-width:88%;font-size:11.5px
+}
+/* Left vertical line */
+.reasoning-block::before{
+  content:'';position:absolute;left:4px;top:4px;bottom:4px;
+  width:1px;background:var(--border);border-radius:1px
+}
+.reasoning-header{
+  display:flex;align-items:center;gap:6px;cursor:pointer;
+  color:var(--text-muted);font-size:11px;font-weight:500;
+  padding:3px 0;user-select:none;transition:color .12s;
+  margin-bottom:0
+}
+.reasoning-header:hover{color:var(--text)}
+.reasoning-header .rh-icon{
+  width:14px;height:14px;flex-shrink:0;
+  color:var(--text-muted)
+}
+.reasoning-header .rh-icon svg{display:block}
+/* Thinking animation dots */
+.reasoning-header .rh-dots{display:inline-flex;gap:3px;margin-left:2px;align-items:center}
+.reasoning-header .rh-dots .rd{width:3px;height:3px;border-radius:50%;
+  background:var(--text-muted);animation:reasoning-pulse 1.2s ease-in-out infinite}
+.reasoning-header .rh-dots .rd:nth-child(2){animation-delay:.2s}
+.reasoning-header .rh-dots .rd:nth-child(3){animation-delay:.4s}
+@keyframes reasoning-pulse{
+  0%,60%,100%{opacity:.35;transform:scale(.8)}
+  30%{opacity:1;transform:scale(1)}
+}
+.reasoning-header .rh-chevron{
+  margin-left:auto;width:12px;height:12px;transition:transform .2s;
+  color:var(--text-faint)
+}
+.reasoning-block.collapsed .reasoning-content{display:none}
+.reasoning-block.collapsed .rh-chevron{transform:rotate(-90deg)}
+.reasoning-content{
+  color:var(--text-muted);line-height:1.55;padding:2px 0 6px;
+  max-height:220px;overflow-y:auto;
+  font-size:11.5px
+}
+.reasoning-content::-webkit-scrollbar{width:4px}
+.reasoning-content::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
 /* ── Regular input (active state only) ── */
 #input-wrap{display:none;padding:6px 14px 4px;flex-shrink:0;position:relative;z-index:1}
 body:not(.empty) #input-wrap{display:block}
@@ -1091,6 +1137,99 @@ function addMsg(role, rawText) {
 }
 
 // ── Streaming (called from Python) ────────────────────────────────────────────
+
+var _reasoningContainer = null;
+var _reasoningContent   = null;
+var _reasoningStartTime = 0;
+
+/** Create the reasoning block container (called on first reasoning token). */
+function startReasoningBlock() {
+  if (_reasoningContainer) return; // already created
+  _reasoningStartTime = Date.now();
+  var chat = document.getElementById('chat');
+
+  var container = document.createElement('div');
+  container.id        = 'reasoning-block';
+  container.className = 'reasoning-block';  // starts expanded
+
+  // Header row: icon + "Thinking..." + animated dots + chevron
+  var header = document.createElement('div');
+  header.className = 'reasoning-header';
+  header.onclick = function() {
+    container.classList.toggle('collapsed');
+  };
+
+  // Brain icon (simple SVG)
+  var iconSpan = document.createElement('span');
+  iconSpan.className = 'rh-icon';
+  iconSpan.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1">' +
+    '<path d="M5.5 3.5a3 3 0 0 1 5 0c.8.2 1.5.8 1.8 1.6a3 3 0 0 1-.8 3.4c-.2.4-.3.8-.3 1.3v.7a1 1 0 0 1-1 1h-4.4a1 1 0 0 1-1-1v-.7c0-.5-.1-.9-.3-1.3a3 3 0 0 1-.8-3.4c.3-.8 1-1.4 1.8-1.6z"/>' +
+    '<path d="M4 12.5c0-.3.2-.5.5-.5h7c.3 0 .5.2.5.5v.5a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 4 13v-.5z"/></svg>';
+  header.appendChild(iconSpan);
+
+  var labelSpan = document.createElement('span');
+  labelSpan.id = 'reasoning-label';
+  labelSpan.textContent = '思考中';
+  header.appendChild(labelSpan);
+
+  // Animated dots
+  var dots = document.createElement('span');
+  dots.className = 'rh-dots';
+  dots.id = 'reasoning-dots';
+  dots.innerHTML = '<span class="rd"></span><span class="rd"></span><span class="rd"></span>';
+  header.appendChild(dots);
+
+  // Chevron
+  var chev = document.createElement('span');
+  chev.className = 'rh-chevron';
+  chev.innerHTML = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">' +
+    '<polyline points="3,5 6,8 9,5"/></svg>';
+  header.appendChild(chev);
+
+  container.appendChild(header);
+
+  // Content div for streaming reasoning text
+  var contentDiv = document.createElement('div');
+  contentDiv.className = 'reasoning-content';
+  contentDiv.id = 'reasoning-text';
+  container.appendChild(contentDiv);
+  _reasoningContent = contentDiv;
+
+  // Insert before the streaming AI bubble
+  var streamRow = document.getElementById('streaming-row');
+  if (streamRow) {
+    chat.insertBefore(container, streamRow);
+  } else {
+    chat.appendChild(container);
+  }
+  _reasoningContainer = container;
+}
+
+/** Append a reasoning token chunk (token-by-token streaming). */
+function appendReasoningChunk(text) {
+  if (!_reasoningContent) return;
+  _reasoningContent.textContent += text;
+  // Auto-scroll the reasoning content to bottom
+  _reasoningContent.scrollTop = _reasoningContent.scrollHeight;
+  var chat = document.getElementById('chat');
+  if (chat) chat.scrollTop = chat.scrollHeight;
+}
+
+/** Finalize the reasoning block: update header, remove dots, record time. */
+function finalizeReasoning() {
+  if (!_reasoningContainer) return;
+  var elapsed = Math.round((Date.now() - _reasoningStartTime) / 1000) || 1;
+  var label = document.getElementById('reasoning-label');
+  if (label) {
+    label.textContent = '已深度思考（用时 ' + elapsed + ' 秒）';
+  }
+  var dots = document.getElementById('reasoning-dots');
+  if (dots) dots.remove();
+  // Keep the container reference but clear streaming markers
+  _reasoningContainer = null;
+  _reasoningContent   = null;
+}
+
 function startAIBubble() {
   hideTyping();
   startChat();
@@ -1133,6 +1272,11 @@ function finalizeResponse() {
 function cancelStream() {
   var row = document.getElementById('streaming-row');
   if (row) row.remove();
+  // Clean up reasoning block if present
+  var rb = document.getElementById('reasoning-block');
+  if (rb) rb.remove();
+  _reasoningContainer = null;
+  _reasoningContent   = null;
   _streamBubble = null;
   _streamRaw    = '';
   hideTyping();

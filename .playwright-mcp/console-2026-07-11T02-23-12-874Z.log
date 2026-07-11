@@ -1,0 +1,11 @@
+[     172ms] [LOG] %c %s color: yellow; background-color: black; [instance: default] appid: 20006317, userInfo:{"user_unique_id":"6f681c3c-b6cd-4133-8707-970a6e25e16b","web_id":"7661089824807351808"} @ https://lf3-data.volccdn.com/obj/data-static/log-sdk/collect/5.0/collect-rangers-v5.2.11.js:0
+[     172ms] [LOG] %c %s color: yellow; background-color: black; [instance: default] appid: 20006317, sdk is ready, version is 5.2.11_tob, you can report now !!! @ https://lf3-data.volccdn.com/obj/data-static/log-sdk/collect/5.0/collect-rangers-v5.2.11.js:0
+[     653ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0
+[    1711ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0
+[    3766ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0
+[    7843ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0
+[   15897ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0
+[   31960ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0
+[   64037ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0
+[  128112ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0
+[  256196ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hif-dliq.deepseek.com/query:0

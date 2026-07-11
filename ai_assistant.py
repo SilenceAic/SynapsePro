@@ -392,6 +392,14 @@ def _classify_error(exc: Exception, provider: str = "") -> str:
     elif isinstance(exc, json.JSONDecodeError):
         return f"Unexpected response from server (not valid JSON): {exc.msg}"
 
+    elif isinstance(exc, ConnectionResetError):
+        return (
+            "Connection lost during streaming. "
+            "The server closed the connection unexpectedly. This can happen if "
+            "the request parameters are incompatible with the selected model. "
+            "Try disabling Thinking Mode in Settings, or switch to a different model."
+        )
+
     else:
         return str(exc)
 
@@ -409,9 +417,14 @@ def _stream_openai_compat(
     on_chunk: Callable[[str], None],
     extra_headers: Optional[Dict[str, str]] = None,
     extra_body: Optional[Dict[str, Any]] = None,
+    on_reasoning_chunk: Optional[Callable[[str], None]] = None,
     timeout: int = 60,
 ) -> None:
-    """OpenAI-compatible streaming (also used for OpenRouter, DeepSeek)."""
+    """OpenAI-compatible streaming (also used for OpenRouter, DeepSeek).
+
+    When on_reasoning_chunk is provided, reasoning_content from the delta
+    (DeepSeek thinking mode) is forwarded to it token-by-token.
+    """
     print(f"AI Assistant: streaming OpenAI-compat url={url.split('/')[2]}, model={model}")
     payload_dict: Dict[str, Any] = {
         "model": model, "messages": messages, "max_tokens": 2048, "stream": True,
@@ -438,7 +451,13 @@ def _stream_openai_compat(
                 ev      = json.loads(data_str)
                 choices = ev.get("choices") or []
                 if choices:
-                    content = (choices[0].get("delta") or {}).get("content") or ""
+                    delta   = choices[0].get("delta") or {}
+                    content = delta.get("content") or ""
+                    # DeepSeek thinking mode: forward reasoning_content if callback provided
+                    if on_reasoning_chunk is not None:
+                        reasoning = delta.get("reasoning_content") or ""
+                        if reasoning:
+                            on_reasoning_chunk(reasoning)
                     if content:
                         on_chunk(content)
             except Exception:
@@ -637,17 +656,44 @@ def _run_api_in_thread(settings: Dict[str, Any], messages: List[Dict]) -> None:
             elif provider == "anthropic":
                 _stream_anthropic(api_key, model, messages, on_chunk)
             elif provider == "deepseek":
+                # Build extra_body only when thinking mode is enabled
+                # and the model supports it (v4 models only; not deepseek-chat/reasoner)
+                deepseek_body: Dict[str, Any] = {}
+                thinking_mode = settings.get("deepseekThinking", "enabled")
+                supports_thinking = model and (
+                    model.startswith("deepseek-v4") or model == "deepseek-v4-flash" or model == "deepseek-v4-pro"
+                )
+                if supports_thinking:
+                    deepseek_body["thinking"] = {"type": thinking_mode}
+                    if thinking_mode == "enabled":
+                        deepseek_body["reasoning_effort"] = settings.get(
+                            "deepseekReasoningEffort", "high"
+                        )
+
+                # Reasoning streaming (DeepSeek thinking mode — token-by-token)
+                _reasoning_started = False
+
+                def _on_reasoning(chunk: str) -> None:
+                    nonlocal _reasoning_started
+                    if not _reasoning_started:
+                        _js_on_main("startReasoningBlock();")
+                        _reasoning_started = True
+                    _js_on_main(f"appendReasoningChunk({json.dumps(chunk)});")
+
+                def _on_chunk_ds(chunk: str) -> None:
+                    nonlocal _reasoning_started
+                    # Finalize the reasoning block before first content token
+                    if _reasoning_started:
+                        _js_on_main("finalizeReasoning();")
+                        _reasoning_started = False
+                    full_text.append(chunk)
+                    _js_on_main(f"appendChunk({json.dumps(chunk)});")
+
                 _stream_openai_compat(
                     "https://api.deepseek.com/chat/completions",
-                    api_key, model, messages, on_chunk,
-                    extra_body={
-                        "thinking": {
-                            "type": settings.get("deepseekThinking", "enabled"),
-                        },
-                        "reasoning_effort": settings.get(
-                            "deepseekReasoningEffort", "high"
-                        ),
-                    },
+                    api_key, model, messages, _on_chunk_ds,
+                    extra_body=deepseek_body if deepseek_body else None,
+                    on_reasoning_chunk=_on_reasoning,
                 )
             elif provider == "ollama":
                 _stream_ollama(model, messages, ollama_ep, on_chunk)
@@ -663,7 +709,7 @@ def _run_api_in_thread(settings: Dict[str, Any], messages: List[Dict]) -> None:
             err_msg = _classify_error(exc, provider)
             _EXPECTED = (urllib.error.HTTPError, urllib.error.URLError,
                          TimeoutError, socket.timeout, json.JSONDecodeError,
-                         RuntimeError)
+                         RuntimeError, ConnectionResetError)
             if isinstance(exc, _EXPECTED):
                 print(f"AI Assistant: API error [{provider}] {type(exc).__name__}: {exc}")
             else:
